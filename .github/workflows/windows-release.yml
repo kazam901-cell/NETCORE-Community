@@ -1,0 +1,64 @@
+name: Windows portable release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/windows-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m unittest discover -s tests -v
+      - run: node --test planner/core.test.js planner/ui.test.js
+      - run: python desktop.py --self-test
+      - name: Install pinned packager
+        run: python -m pip install pyinstaller==6.22.3
+      - name: Build single Windows x64 executable
+        run: python -m PyInstaller --clean --noconfirm --onefile --windowed --name NETCORE-Community-Windows-x64 --add-data "planner/index.html;planner" --add-data "planner/core.js;planner" desktop.py
+      - name: Test actual executable and hash
+        shell: pwsh
+        run: |
+          $exe = "dist/NETCORE-Community-Windows-x64.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--self-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Packaged smoke test failed: $($p.ExitCode)" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  NETCORE-Community-Windows-x64.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          Get-Item $exe | Select-Object Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netcore-windows-x64
+          path: |
+            dist/NETCORE-Community-Windows-x64.exe
+            dist/SHA256SUMS.txt
+          retention-days: 7
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: netcore-windows-x64
+          path: release
+      - name: Publish new release only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.2.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace assets"
+            exit 0
+          fi
+          gh release create v0.2.1 release/NETCORE-Community-Windows-x64.exe release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NETCORE Community 0.2.1 — Windows x64" --notes "Portable unsigned Windows x64 preview. Bundled offline Route Lab and TCP monitor. Source under MIT. Packaged executable self-tested on the Windows runner; graphical interaction and real network deployment not tested. No admin permissions needed. Compare the SHA256 checksum before running." --prerelease

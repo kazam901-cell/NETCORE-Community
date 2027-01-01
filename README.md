@@ -12,6 +12,10 @@ A compact, self-hosted network health monitor for home labs, mini PCs and small 
 - JSON output for integrations. No API credentials, cloud dependency, telemetry or external dashboard scripts.
 - **Route Lab:** visual directed topology, parallel alternative paths and cascades (2–5 nodes), validation, modeled failure and failover, dry-run export.
 
+## Windows desktop preview
+
+Download the portable Windows x64 EXE from [Releases](https://github.com/kazam901-cell/NETCORE-Community/releases). Open Route Lab or configure your own TCP endpoints, run checks once or continuously, and open the local HTML report. No Python installation is needed for the EXE. The binary is unsigned; verify the SHA256SUMS.txt checksum and build provenance. Windows desktop does not yet support ICMP. Data are stored locally under NETCORE-Community in the user application-data directory.
+
 ## Quick start
 
 Python 3.10+; no pip dependencies. Linux is required for ICMP (the system's `ping` command must be installed). TCP works without it.

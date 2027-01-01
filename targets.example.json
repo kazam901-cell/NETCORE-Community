@@ -1,0 +1,7 @@
+{
+  "interval_sec": 60,
+  "timeout_sec": 2,
+  "targets": [
+    {"name": "Local demo service", "address": "127.0.0.1", "method": "tcp", "port": 8765}
+  ]
+}

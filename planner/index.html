@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NETCORE · Route Lab</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f16;--card:#111b26;--muted:#9ba9b8;--accent:#57e6bf;--line:#26374b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eaf1f8;font:15px system-ui,sans-serif}main{max-width:1180px;padding:24px;margin:auto}header{padding:10px 0 23px;border-bottom:1px solid var(--line)}.eyebrow{letter-spacing:.18em;color:var(--accent);font-weight:bold;font-size:12px}h1{font-size:clamp(28px,6vw,48px);letter-spacing:-.05em;margin:8px 0}p,small{color:var(--muted)}
+.grid{display:grid;grid-template-columns:1fr 1.3fr;gap:16px;margin-top:20px}@media(max-width:820px){.grid{grid-template-columns:1fr}main{padding:14px}}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}h2{font-size:18px;margin:0 0 10px}textarea{width:100%;height:420px;resize:vertical;min-height:180px;background:#0b131e;color:#a8e8d4;border:1px solid #314356;border-radius:10px;padding:12px;font:13px monospace;line-height:1.55}button{border:1px solid #375466;border-radius:8px;padding:10px 12px;color:white;background:#193544;font:inherit;cursor:pointer}button.primary{background:#1b604e;border-color:#299579}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--accent)}.controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.error{color:#ff9797}.graph{background:#0b131e;border:1px solid var(--line);border-radius:8px;min-height:190px;overflow:auto}.graph svg{display:block;width:100%;min-width:440px;height:auto}.card{padding:14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.status{border-radius:6px;padding:4px 8px;display:inline-block;font-size:12px;font-weight:bold}.up{background:#1b604e}.down{background:#873a4d}.backup{background:#334458}.route{font-family:monospace;font-size:13px;color:#c7e6ed}.result{font-size:24px;font-weight:700;color:var(--accent);overflow-wrap:anywhere}.fails{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0}.fails label{display:flex;gap:5px;align-items:center;color:#c0cfda;font-size:13px}.note{font-size:13px;color:var(--muted)}
+</style>
+<main><header><div class="eyebrow">NETCORE / COMMUNITY EDITION 0.2</div><h1>Route Lab</h1><p>Design & validate cascades. Simulate failures. Preview alternate routes. No network changes.</p></header>
+<div class="grid"><section><h2>Topology configuration</h2><p class="note">Edit nodes, directed links and prioritized paths. 2–5 nodes per route. No actual addresses, keys or commands.</p>
+<textarea id="config" aria-label="Topology JSON" spellcheck="false"></textarea><div class="controls"><button id="validate" class="primary">Validate & simulate</button><button id="reset">Load example</button><button id="export">Export dry-run JSON</button></div><p id="error" class="error" role="alert"></p></section>
+<section><h2>Network graph</h2><div class="graph" id="graph" aria-label="Network topology"></div><h2 style="margin-top:20px">Simulated failures</h2><p class="note">Toggle any node or link to model a failure. Values are synthetic, not live.</p><div id="fails" class="fails"></div><div id="linkFails" class="fails"></div><div class="result" id="selected" aria-live="polite"></div><div id="routes"></div><p id="warnings" class="note"></p></section></div></main>
+<script src="core.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let topology=null, scenario={failed_nodes:[],failed_links:[]};
+function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
+function elsvg(tag,attrs){const n=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));return n}
+function graph(t,res){
+  const svg=elsvg("svg",{viewBox:"0 0 600 330",role:"img","aria-label":"Topology node and directional link graph"});
+  const defs=elsvg("defs",{});const marker=elsvg("marker",{id:"arrow",markerWidth:8,markerHeight:8,refX:6,refY:3,orient:"auto",markerUnits:"strokeWidth"});marker.append(elsvg("path",{d:"M0,0 L6,3 L0,6 Z",fill:"context-stroke"}));defs.append(marker);svg.append(defs);
+  const position=new Map(),all=t.nodes;
+  const start=t.routes[0].path[0],end=t.routes[0].path.at(-1),others=all.filter(n=>n.id!==start&&n.id!==end);
+  position.set(start,[70,165]);position.set(end,[530,165]);
+  const columns=Math.max(1,Math.ceil(others.length/5));others.forEach((n,i)=>{const row=i%5,col=Math.floor(i/5);const count=Math.min(5,others.length-col*5);position.set(n.id,[180+240*(columns===1?.5:col/(columns-1)),count===1?165:42+246*row/(count-1)])});
+  const active=res.routes.find(r=>r.id===res.selected_route)?.path??[];
+  for(const l of t.links){const [x1,y1]=position.get(l.from),[x2,y2]=position.get(l.to);const len=Math.hypot(x2-x1,y2-y1)||1,ux=(x2-x1)/len,uy=(y2-y1)/len;const isDown=scenario.failed_nodes.includes(l.from)||scenario.failed_nodes.includes(l.to)||scenario.failed_links.some(f=>f.from===l.from&&f.to===l.to);const isActive=active.some((n,i)=>n===l.from&&active[i+1]===l.to);const line=elsvg("line",{x1:x1+25*ux,y1:y1+25*uy,x2:x2-30*ux,y2:y2-30*uy,stroke:isDown?"#ed7284":isActive?"#57e6bf":"#6a8499","stroke-width":isActive?3:1.5,"stroke-dasharray":isDown?"5 5":"none","marker-end":"url(#arrow)"});svg.append(line);const text=elsvg("text",{x:(x1+x2)/2,y:(y1+y2)/2-7,fill:"#9ba9b8","font-size":10,"text-anchor":"middle"});text.textContent=l.latency_ms+" ms";svg.append(text)}
+  for(const n of all){const [x,y]=position.get(n.id);const down=scenario.failed_nodes.includes(n.id);svg.append(elsvg("circle",{cx:x,cy:y,r:22,fill:down?"#873a4d":"#193544",stroke:down?"#ff9797":"#57e6bf","stroke-width":2}));const text=elsvg("text",{x,y:y+4,fill:"#eaf1f8","font-size":10,"text-anchor":"middle"});text.textContent=n.id.slice(0,8);svg.append(text);const label=elsvg("text",{x,y:y+36,fill:"#b6c8d6","font-size":10,"text-anchor":"middle"});label.textContent=n.label.slice(0,18);svg.append(label)}
+  $("graph").replaceChildren(svg)
+}
+function render(){
+  const data=NetcorePlanner.simulate(topology,scenario);
+  $("selected").textContent=data.selected_route?"Active in model: "+data.selected_route:"No available route in model";
+  $("routes").replaceChildren();
+  for(const r of data.routes){const card=node("div");card.className="card";const badge=node("span",!r.available?"UNAVAILABLE":r.id===data.selected_route?"SELECTED":"STANDBY");badge.className="status "+(!r.available?"down":r.id===data.selected_route?"up":"backup");const title=node("h3",r.id+" · priority "+r.priority);const path=node("p",r.path.join(" → "));path.className="route";card.append(badge,title,path,node("small",r.available?r.mode+" · "+r.estimated_latency_ms+" ms estimated":"Failed: "+r.failed_nodes.concat(r.failed_links.map(l=>l.from+"→"+l.to)).join(", ")));$("routes").append(card)}
+  $("warnings").textContent=data.warnings.join(" ");graph(topology,data);
+}
+function makeCheck(parent,text,callback){const label=node("label"),box=node("input");box.type="checkbox";box.addEventListener("change",()=>{callback(box.checked);render()});label.append(box,document.createTextNode(text));parent.append(label)}
+function load(){
+  try{const parsed=NetcorePlanner.validate(JSON.parse($("config").value));topology=parsed;scenario={failed_nodes:[],failed_links:[]};$("error").textContent="";$("fails").replaceChildren();$("linkFails").replaceChildren();
+    for(const n of topology.nodes)makeCheck($("fails"),n.label,checked=>{scenario.failed_nodes=checked?[...scenario.failed_nodes,n.id]:scenario.failed_nodes.filter(x=>x!==n.id)});
+    for(const l of topology.links)makeCheck($("linkFails"),l.from+" → "+l.to,checked=>{scenario.failed_links=checked?[...scenario.failed_links,{from:l.from,to:l.to}]:scenario.failed_links.filter(x=>x.from!==l.from||x.to!==l.to)});
+    render()
+  }catch(e){topology=null;$("error").textContent=e.message;$("graph").replaceChildren();$("routes").replaceChildren();$("fails").replaceChildren();$("linkFails").replaceChildren();$("selected").textContent="";$("warnings").textContent=""}
+}
+function example(){ $("config").value=JSON.stringify(NetcorePlanner.example,null,2);load() }
+$("validate").addEventListener("click",load);$("reset").addEventListener("click",example);$("export").addEventListener("click",()=>{
+  try{if(!topology)throw Error("Validate the topology first.");
+    const draft=NetcorePlanner.validate(JSON.parse($("config").value));if(JSON.stringify(draft)!==JSON.stringify(topology))throw Error("Settings changed. Validate again before exporting.");
+    const url=URL.createObjectURL(new Blob([JSON.stringify(NetcorePlanner.manifest(topology,scenario),null,2)],{type:"application/json"}));
+    const a=node("a");a.href=url;a.download="netcore-dry-run.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),500);
+  }catch(e){$("error").textContent=e.message}
+});example();
+</script></html>

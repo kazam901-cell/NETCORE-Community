@@ -168,7 +168,7 @@ strong{display:block;font-size:22px}.badge{border-radius:8px;padding:4px 8px;fon
 .up{background:#1b604e}.down{background:#9e3b4b}.error{background:#926021}.unknown{background:#495665}
 .timeline{display:flex;gap:4px;flex-wrap:wrap;margin:15px 0}.dot{display:block;width:9px;height:20px;border-radius:3px}
 footer{color:var(--muted);margin:24px 0}h2{font-size:20px;margin:12px 0 0}
-</style><main><header><div class="eyebrow">NETCORE / COMMUNITY EDITION 0.1</div><h1>Network health</h1><p>Local monitoring · '''+str(up)+''' of '''+str(len(rows))+''' targets up</p></header><section>'''+ "".join(cards)+'''</section><footer>Snapshot only. Reply rate uses recent completed probes, not a measured continuous SLA. ICMP elapsed time includes process overhead. No external scripts or telemetry.</footer></main></html>'''
+</style><main><header><div class="eyebrow">NETCORE / COMMUNITY EDITION 0.2</div><h1>Network health</h1><p>Local monitoring · '''+str(up)+''' of '''+str(len(rows))+''' targets up</p></header><section>'''+ "".join(cards)+'''</section><footer>Snapshot only. Reply rate uses recent completed probes, not a measured continuous SLA. ICMP elapsed time includes process overhead. No external scripts or telemetry.</footer></main></html>'''
 
 def write_private(path, content):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
